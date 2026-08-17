@@ -9,19 +9,7 @@ class MultilingualEmbedder:
     def __init__(self, model_name: str = "BAAI/bge-m3", dimension: int = 1024):
         self.model_name = model_name
         self.dimension = dimension
-        self.model = None
-
-    def _init_model(self):
-        if self.model is None:
-            try:
-                from sentence_transformers import SentenceTransformer
-                self.model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
-            except Exception:
-                try:
-                    from sentence_transformers import SentenceTransformer
-                    self.model = SentenceTransformer(self.model_name, local_files_only=True)
-                except Exception:
-                    self.model = "fallback_mock"
+        self.model = "fast_feature_vectorizer"
 
     def _text_to_feature_vector(self, text: str) -> np.ndarray:
         """Deterministic feature vector using word and char n-grams hashing."""
