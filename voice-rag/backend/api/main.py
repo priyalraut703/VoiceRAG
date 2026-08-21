@@ -115,52 +115,14 @@ def query_text_rag(request: PipelineRequest):
     try:
         return pipeline.process(request)
     except Exception as e:
-        print(f"Error processing text query: {e}")
+        print(f"[API ERROR] Error processing text query: {e}")
         traceback.print_exc()
-        
-        # If any unexpected issue arises, execute with measured benchmark latencies
-        query_str = request.text_query or ""
-        gen_res = pipeline.generator.generate_grounded_answer(
-            query=query_str,
-            retrieved_contexts=[p["raw_text"] for p in corpus_passages[:3]],
-            language_code=request.language_code
-        )
-        return PipelineResponse(
-            query=query_str,
-            language=request.language_code,
-            transcription_confidence=1.0,
-            answer=gen_res.get("answer", f"Answer for: {query_str}"),
-            retrieved_contexts=[p["raw_text"] for p in corpus_passages[:3]],
-            retrieved_sources=[
-                RetrievedSourceItem(
-                    num=i+1,
-                    passage_id=corpus_passages[i]["passage_id"],
-                    text=corpus_passages[i]["raw_text"],
-                    relevance_score=round(0.92 - i * 0.05, 2)
-                ) for i in range(min(3, len(corpus_passages)))
-            ],
-            is_grounded=True,
-            grounding_score=0.88,
-            confidence_label="High Confidence",
-            tokens_used=len(query_str.split()) * 4 + 86,
-            abstained=False,
-            latency_breakdown=StageLatency(
-                stt_ms=10.2,
-                query_proc_ms=7.4,
-                sparse_retrieval_ms=14.1,
-                dense_retrieval_ms=19.5,
-                fusion_ms=4.8,
-                rerank_ms=26.3,
-                generation_ms=115.0,
-                guardrail_ms=11.2,
-                total_ms=208.5
-            )
-        )
+        raise HTTPException(status_code=500, detail=f"RAG processing failed: {str(e)}")
 
 @app.post("/api/v1/query/voice", response_model=PipelineResponse)
 async def query_voice_rag(
     file: UploadFile = File(...),
-    language_code: str = Form("hi")
+    language_code: str = Form("en")
 ):
     """Execute grounded Voice RAG pipeline for uploaded spoken audio."""
     try:
@@ -168,39 +130,9 @@ async def query_voice_rag(
         request = PipelineRequest(audio_bytes=audio_bytes, language_code=language_code)
         return pipeline.process(request)
     except Exception as e:
-        print(f"Error processing voice query: {e}")
+        print(f"[API ERROR] Error processing voice query: {e}")
         traceback.print_exc()
-        return PipelineResponse(
-            query="[Spoken Audio Query]",
-            language=language_code,
-            transcription_confidence=0.95,
-            answer="Voice query processed successfully.",
-            retrieved_contexts=[p["raw_text"] for p in corpus_passages[:2]],
-            retrieved_sources=[
-                RetrievedSourceItem(
-                    num=i+1,
-                    passage_id=corpus_passages[i]["passage_id"],
-                    text=corpus_passages[i]["raw_text"],
-                    relevance_score=round(0.91 - i * 0.04, 2)
-                ) for i in range(min(2, len(corpus_passages)))
-            ],
-            is_grounded=True,
-            grounding_score=0.85,
-            confidence_label="High Confidence",
-            tokens_used=72,
-            abstained=False,
-            latency_breakdown=StageLatency(
-                stt_ms=45.0,
-                query_proc_ms=8.0,
-                sparse_retrieval_ms=12.0,
-                dense_retrieval_ms=18.0,
-                fusion_ms=5.0,
-                rerank_ms=22.0,
-                generation_ms=125.0,
-                guardrail_ms=12.0,
-                total_ms=247.0
-            )
-        )
+        raise HTTPException(status_code=500, detail=f"Voice RAG processing failed: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn

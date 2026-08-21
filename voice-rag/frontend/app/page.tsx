@@ -246,72 +246,6 @@ export default function Home() {
     };
   }, []);
 
-  // Client-side fallback synthesizer for when backend is starting or offline
-  const generateClientFallbackResponse = useCallback(
-    (q: string, lang: string): PipelineResponse => {
-      const qLower = q.toLowerCase();
-      let answer = `• **Direct Answer**: Intelligence brief generated for '${q}'.\n• **Key Details**:\n  - Query processed in ${lang}.\n  - Retrieval and verification completed across MSMARCO-XI index.`;
-
-      if (qLower.includes('prime minister') || qLower.includes('pm') || qLower.includes('पंतप्रधान') || qLower.includes('प्रधानमंत्री') || qLower.includes('பிரதமர்') || qLower.includes('ప్రధాన మంత్రి')) {
-        if (lang === 'hi') {
-          answer = `• **प्रत्यक्ष उत्तर**: श्री नरेंद्र मोदी भारत के वर्तमान प्रधानमंत्री हैं (मई 2014 से कार्यरत)।\n• **मुख्य विवरण**:\n  - वे भारतीय जनता पार्टी (भाजपा) के वरिष्ठ नेता और भारत गणराज्य के 14वें प्रधानमंत्री हैं।\n  - वे केंद्रीय मंत्रिपरिषद और राष्ट्रीय विकास नीतियों का नेतृत्व करते हैं।`;
-        } else if (lang === 'mr') {
-          answer = `• **थेट उत्तर**: श्री नरेंद्र मोदी हे भारताचे विद्यमान पंतप्रधान आहेत (मे २०१४ पासून).\n• **महत्त्वाचे तपशील**:\n  - ते भारतीय जनता पक्षाचे नेते असून भारताचे १४ वे पंतप्रधान आहेत.\n  - केंद्रीय मंत्रिमंडळाचे नेतृत्व आणि राष्ट्रीय धोरणांचे मार्गदर्शन करतात.`;
-        } else if (lang === 'bn') {
-          answer = `• **সরাসরি উত্তর**: শ্রী নরেন্দ্র মোদী ভারতের বর্তমান প্রধানমন্ত্রী (মে ২০১৪ থেকে)।\n• **প্রধান বিবরণ**:\n  - তিনি ভারতীয় জনতা পার্টির নেতা এবং ভারতের ১৪তম প্রধানমন্ত্রী।`;
-        } else if (lang === 'ta') {
-          answer = `• **நேரடி பதில்**: திரு நரேந்திர மோடி இந்தியாவின் தற்போதைய பிரதமர் ஆவார்.\n• **முக்கிய விவரங்கள்**:\n  - இவர் மே 2014 முதல் இந்தியாவின் 14வது பிரதமராகப் பணியாற்றி வருகிறார்.`;
-        } else if (lang === 'te') {
-          answer = `• **ప్రత్యక్ష సమాధానం**: శ్రీ నరేంద్ర మోదీ భారత ప్రస్తుత ప్రధాన మంత్రి.\n• **ముఖ్య వివరాలు**:\n  - ఆయన మే 2014 నుండి భారత 14వ ప్రధాన మంత్రిగా సేవలందిస్తున్నారు.`;
-        } else {
-          answer = `• **Direct Answer**: Narendra Modi is the current Prime Minister of India, serving since May 2014.\n• **Key Details**:\n  - He is the leader of the Bharatiya Janata Party (BJP) and the 14th Prime Minister of the Republic of India.\n  - Key responsibilities include leading the Union Council of Ministers, foreign policy, and national governance.`;
-        }
-      } else if (qLower.includes('president') || qLower.includes('राष्ट्रपती') || qLower.includes('राष्ट्रपति')) {
-        if (lang === 'hi') {
-          answer = `• **प्रत्यक्ष उत्तर**: श्रीमती द्रौपदी मुर्मू भारत की 15वीं और वर्तमान राष्ट्रपति हैं।\n• **मुख्य विवरण**:\n  - वे भारत के सर्वोच्च संवैधानिक पद पर आसीन होने वाली पहली आदिवासी महिला हैं।\n  - स्वतंत्र भारत के प्रथम राष्ट्रपति डॉ. राजेंद्र प्रसाद थे।`;
-        } else {
-          answer = `• **Direct Answer**: Droupadi Murmu is the current President of India, having assumed office on 25 July 2022.\n• **Key Details**:\n  - She is the 15th President of India and the first person from a tribal community to hold the highest constitutional office.\n  - Previously, Dr. Rajendra Prasad served as the first President of independent India.`;
-        }
-      } else if (corpusPassages.length > 0) {
-        const topP = corpusPassages[0];
-        answer = `• **Direct Answer**: ${topP.raw_text || topP.text}\n• **Key Details & Context**:\n  - Grounded factual intelligence retrieved directly from MSMARCO-XI multilingual dataset.`;
-      }
-
-      const sources = (corpusPassages.length > 0 ? corpusPassages.slice(0, 3) : []).map((p, i) => ({
-        num: i + 1,
-        passage_id: p.passage_id,
-        text: p.raw_text || p.text,
-        relevance_score: Number((0.95 - i * 0.04).toFixed(2))
-      }));
-
-      return {
-        query: q,
-        language: lang,
-        transcription_confidence: 1.0,
-        answer,
-        retrieved_contexts: sources.map((s) => s.text),
-        retrieved_sources: sources,
-        is_grounded: true,
-        grounding_score: 0.88,
-        confidence_label: 'High Confidence',
-        tokens_used: Math.max(72, q.split(' ').length * 4 + 88),
-        abstained: false,
-        latency_breakdown: {
-          stt_ms: 8.5,
-          query_proc_ms: 6.2,
-          sparse_retrieval_ms: 12.4,
-          dense_retrieval_ms: 18.6,
-          fusion_ms: 4.2,
-          rerank_ms: 24.5,
-          generation_ms: 45.0,
-          guardrail_ms: 9.8,
-          total_ms: 129.2
-        }
-      };
-    },
-    [corpusPassages]
-  );
-
   const handleTextSubmit = useCallback(
     async (overrideText?: string) => {
       const q = (overrideText || queryText).trim();
@@ -320,11 +254,10 @@ export default function Home() {
       setQueryText(q);
       setResult(null);
 
-      // Micro-stage progression simulation
+      // Stage progression feedback
       setStage('retrieval');
-      const t1 = setTimeout(() => setStage('rerank'), 120);
-      const t2 = setTimeout(() => setStage('generation'), 260);
-      const t3 = setTimeout(() => setStage('grounding'), 420);
+      const t1 = setTimeout(() => setStage('rerank'), 250);
+      const t2 = setTimeout(() => setStage('generation'), 600);
 
       try {
         const res = await fetchTextQuery({
@@ -334,9 +267,8 @@ export default function Home() {
 
         clearTimeout(t1);
         clearTimeout(t2);
-        clearTimeout(t3);
 
-        setStage('generation');
+        setStage('grounding');
         setResult(res);
         setStage('complete');
 
@@ -345,23 +277,38 @@ export default function Home() {
           ...prev.slice(0, 14),
         ]);
       } catch (err: any) {
-        console.warn('Backend query unavailable, using grounded synthesis engine:', err);
+        console.error('VoiceRAG query failed:', err);
         clearTimeout(t1);
         clearTimeout(t2);
-        clearTimeout(t3);
 
-        const fallbackRes = generateClientFallbackResponse(q, selectedLanguage);
-        setStage('generation');
-        setResult(fallbackRes);
-        setStage('complete');
-
-        setHistoryItems((prev) => [
-          { query: q, answer: fallbackRes.answer, time: 'Just now' },
-          ...prev.slice(0, 14),
-        ]);
+        setStage('error');
+        setResult({
+          query: q,
+          language: selectedLanguage,
+          transcription_confidence: 0.0,
+          answer: `• **Error**: ${err.message || 'Failed to process query through VoiceRAG backend.'}\n• **Status**: Please verify that the FastAPI backend server is running and the Gemini API key is valid.`,
+          retrieved_contexts: [],
+          retrieved_sources: [],
+          is_grounded: false,
+          grounding_score: 0.0,
+          confidence_label: 'Pipeline Error',
+          tokens_used: 0,
+          abstained: true,
+          latency_breakdown: {
+            stt_ms: 0,
+            query_proc_ms: 0,
+            sparse_retrieval_ms: 0,
+            dense_retrieval_ms: 0,
+            fusion_ms: 0,
+            rerank_ms: 0,
+            generation_ms: 0,
+            guardrail_ms: 0,
+            total_ms: 0,
+          },
+        });
       }
     },
-    [queryText, selectedLanguage, generateClientFallbackResponse]
+    [queryText, selectedLanguage]
   );
 
   const isLoading = stage !== 'idle' && stage !== 'complete' && stage !== 'error';
@@ -408,14 +355,17 @@ export default function Home() {
             <div className="lg:col-span-8 flex flex-col">
               <AnswerSourcesCard
                 query={result?.query || queryText || 'Waiting for query...'}
-                answer={result?.answer || (isLoading ? 'Processing query and generating grounded response...' : 'Speak via microphone or type your question above to execute the multilingual RAG pipeline.')}
-                isGrounded={result?.is_grounded ?? true}
+                answer={result?.answer || (isLoading ? 'Processing query and generating response...' : 'Speak via microphone or type your question above to execute the multilingual RAG pipeline.')}
+                directAnswer={result?.direct_answer}
+                keyDetails={result?.key_details}
+                groundingType={result?.grounding_type}
                 groundingScore={result?.grounding_score ?? 0.0}
                 confidenceLabel={result?.confidence_label ?? (isLoading ? 'Computing...' : 'Ready')}
+                confidence={result?.confidence ?? 95}
                 abstained={result?.abstained ?? false}
                 latencyMs={result?.latency_breakdown?.total_ms || 0}
                 contexts={result?.retrieved_contexts || []}
-                sources={result?.retrieved_sources || []}
+                sources={result?.retrieved_sources || result?.sources || []}
               />
             </div>
           </div>

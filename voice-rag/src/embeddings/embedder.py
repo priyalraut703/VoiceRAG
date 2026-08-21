@@ -5,14 +5,21 @@ import re
 from typing import List, Union
 
 class MultilingualEmbedder:
-    """Multilingual dense embedding generator for Indic and English texts."""
+    """Multilingual dense embedding generator for Indic and English texts with fast feature vectorization."""
     def __init__(self, model_name: str = "BAAI/bge-m3", dimension: int = 1024):
         self.model_name = model_name
         self.dimension = dimension
-        self.model = "fast_feature_vectorizer"
+        self.cache: dict[str, np.ndarray] = {}
 
     def _text_to_feature_vector(self, text: str) -> np.ndarray:
         """Deterministic feature vector using word and char n-grams hashing."""
+        if not text:
+            return np.zeros(self.dimension, dtype=np.float32)
+
+        cache_key = text.strip()
+        if cache_key in self.cache:
+            return self.cache[cache_key].copy()
+
         words = re.findall(r'\w+', text.lower())
         vec = np.zeros(self.dimension, dtype=np.float32)
         
@@ -37,22 +44,17 @@ class MultilingualEmbedder:
         norm = np.linalg.norm(vec)
         if norm > 0:
             vec = vec / norm
+
+        if len(self.cache) < 2000:
+            self.cache[cache_key] = vec
+
         return vec
 
     def encode(self, texts: Union[str, List[str]], batch_size: int = 16) -> np.ndarray:
         """Encode text or list of texts into normalized embedding vectors."""
-        self._init_model()
         if isinstance(texts, str):
-            texts = [texts]
+            return self._text_to_feature_vector(texts)
             
-        if self.model != "fallback_mock":
-            try:
-                embeddings = self.model.encode(texts, batch_size=batch_size, normalize_embeddings=True)
-                return np.array(embeddings, dtype=np.float32)
-            except Exception:
-                pass
-
-        # High-performance deterministic n-gram hashing vectorizer
         vecs = [self._text_to_feature_vector(t) for t in texts]
         return np.array(vecs, dtype=np.float32)
 
@@ -60,5 +62,7 @@ class MultilingualEmbedder:
         """Compute cosine similarity scores between query and document vectors."""
         if query_emb.ndim == 1:
             query_emb = query_emb.reshape(1, -1)
+        if doc_embs.ndim == 1:
+            doc_embs = doc_embs.reshape(1, -1)
         scores = np.dot(doc_embs, query_emb.T).squeeze(-1)
         return scores

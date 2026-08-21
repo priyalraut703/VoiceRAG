@@ -4,66 +4,107 @@ import React, { useState } from 'react';
 import { 
   Sparkles, 
   ShieldCheck, 
+  ShieldAlert,
   Target, 
   Clock, 
   BookOpen, 
   ChevronDown, 
   ChevronUp,
-  AlertCircle,
+  Brain,
+  CheckCircle2,
   FileText
 } from 'lucide-react';
 import { formatLatencyMs, cleanMarkdownText } from '../lib/utils/formatters';
-import { RetrievedSourceItem } from '../lib/types/rag';
+import { RetrievedSourceItem, GroundingType } from '../lib/types/rag';
 
 interface AnswerSourcesCardProps {
   query: string;
   answer: string;
-  isGrounded: boolean;
+  directAnswer?: string;
+  keyDetails?: string[];
+  groundingType?: GroundingType;
   groundingScore: number;
   confidenceLabel?: string;
-  abstained: boolean;
+  confidence?: number;
+  abstained?: boolean;
   latencyMs: number;
-  contexts: string[];
+  contexts?: string[];
   sources?: RetrievedSourceItem[];
 }
 
 export default function AnswerSourcesCard({
   query,
   answer,
-  isGrounded,
+  directAnswer,
+  keyDetails = [],
+  groundingType = 'source_grounded',
   groundingScore,
   confidenceLabel = 'High Confidence',
-  abstained,
+  confidence = 95,
+  abstained = false,
   latencyMs,
-  contexts,
+  contexts = [],
   sources = [],
 }: AnswerSourcesCardProps) {
   const [showAllSources, setShowAllSources] = useState(false);
 
-  const formattedHTML = React.useMemo(() => {
-    if (!answer) return '';
-    const cleaned = cleanMarkdownText(answer);
-    return cleaned
-      .replace(/\*\*(.*?)\*\*/g, '<strong class="text-blue-900 font-bold">$1</strong>')
-      .replace(/^\s*[\*\•\-]\s+(.*)$/gm, '<li class="ml-4 mt-1.5 list-disc text-slate-800 leading-relaxed">$1</li>')
-      .replace(/\n\n/g, '<br><br>')
-      .replace(/\n/g, '<br>');
-  }, [answer]);
+  // Normalize score percentage (0-100)
+  const scorePercent = Math.round(groundingScore > 1 ? groundingScore : groundingScore * 100);
 
-  // Use dynamic retrieved sources from backend or build dynamic items
-  const dynamicSources = React.useMemo(() => {
+  // Extract parsed direct answer and key details if not provided as separate props
+  const parsedContent = React.useMemo(() => {
+    if (directAnswer && keyDetails.length > 0) {
+      return { direct: directAnswer, details: keyDetails };
+    }
+    if (!answer) return { direct: '', details: [] };
+
+    let direct = directAnswer || '';
+    let details: string[] = keyDetails.length > 0 ? [...keyDetails] : [];
+
+    const cleaned = cleanMarkdownText(answer);
+
+    const directMatch = cleaned.match(/(?:Direct Answer|प्रत्यक्ष उत्तर|थेट उत्तर|நேரடி பதில்|సమాధానం|সরাসরি উত্তর)[\s\*\:]+([\s\S]*?)(?=(?:Key Details|Key Details & Context|मुख्य विवरण|महत्त्वाचे तपशील|முக்கிய விவரங்கள்|ముఖ్యాంశాలు|প্রধান বিবরণ)|$)/i);
+    if (directMatch && !direct) {
+      direct = directMatch[1].replace(/^[•\*\-\s]+/, '').trim();
+    }
+
+    const detailsMatch = cleaned.match(/(?:Key Details|Key Details & Context|मुख्य विवरण|महत्त्वाचे तपशील|முக்கிய விவரங்கள்|ముఖ్యాంశాలు|প্রধান বিবরণ)[\s\*\:]+([\s\S]*)/i);
+    if (detailsMatch && details.length === 0) {
+      const rawLines = detailsMatch[1].trim().split('\n');
+      for (const line of rawLines) {
+        const c = line.replace(/^[•\*\-\d\.\s]+/, '').trim();
+        if (c && c.length > 3 && !c.startsWith('**')) {
+          details.push(c);
+        }
+      }
+    }
+
+    if (!direct) {
+      const lines = cleaned.split('\n').filter((l) => l.trim());
+      direct = lines[0] ? lines[0].replace(/^[•\*\-\s]+/, '').trim() : cleaned;
+      if (lines.length > 1 && details.length === 0) {
+        details = lines.slice(1).map((l) => l.replace(/^[•\*\-\s]+/, '').trim()).filter((l) => l.length > 3);
+      }
+    }
+
+    // Clean any prefix
+    direct = direct.replace(/^\*{1,2}(?:Direct Answer|Key Details)[\:\*]*\s*/i, '').trim();
+
+    return { direct, details: details.slice(0, 3) };
+  }, [answer, directAnswer, keyDetails]);
+
+  // Determine active sources to display
+  const activeSources = React.useMemo(() => {
+    if (groundingType === 'llm_generated' || scorePercent === 0) {
+      return [];
+    }
     if (sources && sources.length > 0) {
       return sources;
     }
-    return contexts.map((ctx, idx) => ({
-      num: idx + 1,
-      passage_id: `chunk_${idx + 1}`,
-      text: ctx,
-      relevance_score: Math.max(0.70, Number((0.96 - idx * 0.04).toFixed(2))),
-    }));
-  }, [sources, contexts]);
+    return [];
+  }, [sources, groundingType, scorePercent]);
 
-  const visibleSources = showAllSources ? dynamicSources : dynamicSources.slice(0, 4);
+  const visibleSources = showAllSources ? activeSources : activeSources.slice(0, 3);
 
   return (
     <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm flex flex-col justify-between h-full space-y-5">
@@ -76,15 +117,20 @@ export default function AnswerSourcesCard({
 
         <div className="flex items-center gap-2">
           {/* Dynamic Grounding Badge */}
-          {isGrounded && !abstained ? (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+          {groundingType === 'source_grounded' && scorePercent >= 70 ? (
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-xs">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Grounded ({Math.round(groundingScore * 100)}%)</span>
+              <span>Grounded ({scorePercent}%)</span>
+            </span>
+          ) : groundingType === 'partially_grounded' || (scorePercent > 0 && scorePercent < 70) ? (
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold shadow-xs">
+              <ShieldCheck className="h-3.5 w-3.5 text-teal-600" />
+              <span>Partially Grounded ({scorePercent}%)</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">
-              <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-              <span>AI Knowledge Base</span>
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold shadow-xs">
+              <Brain className="h-3.5 w-3.5 text-indigo-600" />
+              <span>LLM Knowledge (0% RAG)</span>
             </span>
           )}
 
@@ -102,15 +148,39 @@ export default function AnswerSourcesCard({
         </div>
       </div>
 
-      {/* Answer Body Text */}
-      <div className="space-y-2">
-        <div
-          className="text-sm text-slate-800 leading-relaxed font-normal space-y-2 max-h-56 overflow-y-auto pr-1"
-          dangerouslySetInnerHTML={{ __html: formattedHTML }}
-        />
+      {/* Answer Body Text - Crisp & Beautifully Structured */}
+      <div className="space-y-4 text-slate-800">
+        {/* Direct Answer Block */}
+        <div className="space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-blue-600" />
+            <span>Direct Answer</span>
+          </div>
+          <p className="text-sm font-semibold text-slate-900 leading-relaxed bg-blue-50/40 border border-blue-100/60 rounded-xl p-3">
+            {parsedContent.direct || answer}
+          </p>
+        </div>
+
+        {/* Key Details & Context Block (Never empty if rendered) */}
+        {parsedContent.details.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 text-slate-500" />
+              <span>Key Details & Context</span>
+            </div>
+            <ul className="space-y-1.5 pl-1">
+              {parsedContent.details.map((detail, idx) => (
+                <li key={idx} className="text-xs text-slate-700 leading-relaxed flex items-start gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0" />
+                  <span>{detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
-      {/* Dynamic Sources Used Section */}
+      {/* Sources Used Section */}
       <div className="space-y-2.5 pt-3 border-t border-slate-100">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-900">
@@ -118,13 +188,13 @@ export default function AnswerSourcesCard({
             <span>Sources Used</span>
           </div>
           <span className="text-slate-400 font-medium">
-            Top {visibleSources.length} of {dynamicSources.length || 0} retrieved
+            {activeSources.length > 0 ? `${activeSources.length} database chunk(s) referenced` : 'None (LLM General Knowledge)'}
           </span>
         </div>
 
-        {/* Dynamic Sources List */}
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-          {dynamicSources.length > 0 ? (
+        {/* Sources List or Clean Empty Banner */}
+        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+          {activeSources.length > 0 ? (
             visibleSources.map((src) => (
               <div
                 key={src.num}
@@ -144,20 +214,26 @@ export default function AnswerSourcesCard({
               </div>
             ))
           ) : (
-            <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200 text-center">
-              Direct answer synthesized dynamically from AI knowledge base.
+            <div className="p-3 bg-slate-50/80 text-slate-600 text-xs rounded-xl border border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Brain className="h-4 w-4 text-indigo-500 shrink-0" />
+                <span>Generated directly via Gemini general intelligence (No database sources needed).</span>
+              </div>
+              <span className="font-semibold text-[11px] text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200/60">
+                LLM Synthesis
+              </span>
             </div>
           )}
         </div>
 
         {/* View All Sources Button */}
-        {dynamicSources.length > 4 && (
+        {activeSources.length > 3 && (
           <button
             type="button"
             onClick={() => setShowAllSources(!showAllSources)}
-            className="w-full py-2 bg-blue-50/60 hover:bg-blue-50 text-blue-600 font-bold text-xs rounded-xl border border-blue-200/80 transition-all flex items-center justify-center gap-1"
+            className="w-full py-1.5 bg-blue-50/60 hover:bg-blue-50 text-blue-600 font-bold text-xs rounded-xl border border-blue-200/80 transition-all flex items-center justify-center gap-1"
           >
-            <span>{showAllSources ? 'Collapse Sources' : `View All Sources (${dynamicSources.length})`}</span>
+            <span>{showAllSources ? 'Collapse Sources' : `View All Sources (${activeSources.length})`}</span>
             {showAllSources ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         )}

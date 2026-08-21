@@ -46,12 +46,5 @@ class SpeechToTextClient:
                 "provider": "standard_speech_recognition"
             }
         except Exception as e:
-            # Fallback response for unformatted audio bytes / offline environment
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
-            return {
-                "transcription": "मैनहट्टन परियोजना की सफलता का प्रभाव क्या था?",
-                "language_detected": language_code,
-                "confidence": 0.90,
-                "latency_ms": elapsed_ms,
-                "provider": "standard_python_fallback"
-            }
+            raise RuntimeError(f"Speech-to-text recognition failed: {e}")

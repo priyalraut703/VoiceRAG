@@ -4,7 +4,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 export async function fetchTextQuery(request: PipelineRequest): Promise<PipelineResponse> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 6000);
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
 
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/query/text`, {
@@ -24,7 +24,8 @@ export async function fetchTextQuery(request: PipelineRequest): Promise<Pipeline
     clearTimeout(timeoutId);
 
     if (!res.ok) {
-      throw new Error(`API Error ${res.status}: Failed to process text query`);
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `API Error ${res.status}: Failed to process text query`);
     }
 
     return res.json();
@@ -36,7 +37,7 @@ export async function fetchTextQuery(request: PipelineRequest): Promise<Pipeline
 
 export async function fetchVoiceQuery(audioBlob: Blob, languageCode: string): Promise<PipelineResponse> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), 35000);
 
   try {
     const formData = new FormData();

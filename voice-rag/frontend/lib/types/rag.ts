@@ -17,16 +17,23 @@ export interface RetrievedSourceItem {
   relevance_score: number;
 }
 
+export type GroundingType = 'source_grounded' | 'partially_grounded' | 'llm_generated';
+
 export interface PipelineResponse {
   query: string;
   language: string;
   transcription_confidence: number;
   answer: string;
+  direct_answer?: string;
+  key_details?: string[];
+  grounding_type?: GroundingType;
+  grounding_score: number;
+  confidence?: number;
+  confidence_label?: string;
+  is_grounded: boolean;
   retrieved_contexts: string[];
   retrieved_sources?: RetrievedSourceItem[];
-  is_grounded: boolean;
-  grounding_score: number;
-  confidence_label?: string;
+  sources?: RetrievedSourceItem[];
   tokens_used?: number;
   abstained: boolean;
   latency_breakdown: StageLatency;

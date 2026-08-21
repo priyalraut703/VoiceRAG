@@ -23,8 +23,14 @@ class MultilingualReranker:
         q_words = set(re.findall(r'\w+', q_clean))
         d_words = set(re.findall(r'\w+', d_clean))
         
+        stop_words = {'what', 'is', 'the', 'of', 'and', 'who', 'was', 'in', 'ka', 'ki', 'ke', 'hai', 'kya', 'ko', 'par', 'a', 'an', 'to', 'for', 'are', 'were'}
+        substantive_q_words = [w for w in q_words if w not in stop_words and len(w) > 1]
+
         # 1. Exact word overlap (Jaccard + Precision)
-        if q_words:
+        if substantive_q_words:
+            overlap = sum(1 for w in substantive_q_words if w in d_clean)
+            word_score = overlap / len(substantive_q_words)
+        elif q_words:
             overlap = len(q_words.intersection(d_words))
             word_score = overlap / len(q_words)
         else:
@@ -43,10 +49,18 @@ class MultilingualReranker:
         rank_weight = (total_candidates - candidate_rank) / max(total_candidates, 1)
 
         # 4. Dense semantic blend
-        raw_score = (word_score * 0.50) + (ngram_score * 0.35) + (rank_weight * 0.15)
+        raw_score = (word_score * 0.65) + (ngram_score * 0.25) + (rank_weight * 0.10)
         
-        # Scale to normalized [0.70, 0.98] range for top candidates
-        normalized_score = round(min(0.98, max(0.65, 0.70 + raw_score * 0.28)), 3)
+        # If less than 40% of substantive keywords match, treat as low-confidence / non-matching
+        if substantive_q_words and word_score < 0.45:
+            return round(min(0.28, raw_score * 0.4), 3)
+
+        # If there is virtually no lexical or n-gram match, keep score strictly low
+        if word_score == 0.0 and ngram_score < 0.12:
+            return round(min(0.20, raw_score * 0.3), 3)
+
+        # Scale to normalized [0.45, 0.98] range for true matches
+        normalized_score = round(min(0.98, max(0.45, 0.40 + raw_score * 0.58)), 3)
         return normalized_score
 
     def rerank(
@@ -55,12 +69,13 @@ class MultilingualReranker:
         candidates: List[Any], 
         top_k: int = 5
     ) -> List[Tuple[Dict[str, Any], float]]:
-        """Rerank candidate passages against query and return top_k reranked results."""
+        """Rerank candidate passages against query, deduplicate, and return top_k reranked results."""
         if not candidates:
             return []
 
         scores = []
         clean_candidates: List[Dict[str, Any]] = []
+        seen_texts = set()
         total = len(candidates)
 
         for idx, item in enumerate(candidates):
@@ -71,10 +86,21 @@ class MultilingualReranker:
             else:
                 continue
 
+            raw_text = doc_obj.get("raw_text", doc_obj.get("text", "")).strip()
+            norm_key = " ".join(raw_text.split()[:20]).lower()
+            if norm_key in seen_texts:
+                continue
+            seen_texts.add(norm_key)
+
+            # Build full searchable content including associated cross-lingual queries
+            search_content = f"{raw_text} {doc_obj.get('associated_query', '')} {doc_obj.get('associated_eng_query', '')} {doc_obj.get('text', '')}"
+
             clean_candidates.append(doc_obj)
-            text = doc_obj.get("raw_text", doc_obj.get("text", ""))
-            score = self._score_pair(query, text, idx, total)
+            score = self._score_pair(query, search_content, idx, total)
             scores.append(score)
+
+        if not clean_candidates:
+            return []
 
         ranked_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
         results = [(clean_candidates[i], float(scores[i])) for i in ranked_indices]

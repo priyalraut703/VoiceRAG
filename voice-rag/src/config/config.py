@@ -17,6 +17,15 @@ FAISS_INDEX_DIR = INDEXES_DIR / "faiss"
 BM25_INDEX_DIR = INDEXES_DIR / "bm25"
 MODELS_DIR = BASE_DIR / "models"
 
+# Explicitly load environment variables from possible .env locations
+for env_path in [
+    BASE_DIR / ".env",
+    BASE_DIR / "backend" / "api" / ".env",
+    BASE_DIR.parent / ".env",
+]:
+    if env_path.exists():
+        load_dotenv(dotenv_path=env_path, override=False)
+
 class Settings(BaseModel):
     # Dataset Config
     dataset_name: str = "ai4bharat/MSMARCO-XI"
@@ -28,6 +37,7 @@ class Settings(BaseModel):
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     grok_api_key: str = os.getenv("GROK_API_KEY", os.getenv("XAI_API_KEY", ""))
     hf_token: str = os.getenv("HF_TOKEN", "")
+    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     
     # Model Choice Defaults & Fallback Sequence
     embedding_model_name: str = "BAAI/bge-m3"

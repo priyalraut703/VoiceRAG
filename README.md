@@ -279,6 +279,15 @@ Detailed experimental analyses and phase reports are available in the [`reports/
 
 ---
 
+## 👥 Team Contributions & Ownership
+
+| Member | Role | Primary Technical Responsibilities | Core Modules Owned |
+| :--- | :--- | :--- | :--- |
+| **Kaushik Khodke**<br>([@kaushikkhodke](https://github.com/kaushikkhodke)) | **LLM + RAG Lead** | • Hybrid Sparse-Dense Retrieval (BM25 + FAISS)<br>• Reciprocal Rank Fusion ($k=60$) & Cross-Lingual Reranking<br>• Gemini API Multi-Model Fallback Chain & Prompt Engineering<br>• Dynamic 5-Tier Grounding Evaluation & Factual Consistency<br>• Zero-Refusal General Knowledge Fallback & Latency Optimization | `src/retrieval/`<br>`src/reranking/`<br>`src/generation/`<br>`src/guardrails/`<br>`src/embeddings/`<br>`src/chunking/` |
+| **Priyal Raut**<br>([@priyalraut703](https://github.com/priyalraut703)) | **Application + Engineering Lead** | • Next.js 14 Responsive Web App & Modular Component Design<br>• FastAPI Backend Architecture, Asynchronous Endpoints & CORS<br>• Voice / Speech-to-Text Pipeline Integration & Audio Normalization<br>• Wall-Clock Latency Instrumentation & In-Memory LRU Caching<br>• End-to-End Multilingual Test Suites, Benchmarking & Documentation | `frontend/`<br>`backend/api/`<br>`src/voice/`<br>`src/orchestration/`<br>`tests/`<br>`RUN_GUIDE.md` |
+
+---
+
 ## 🛡️ License & Acknowledgments
 
 Developed for **HH Goa 2026 (Task 2)**.  
